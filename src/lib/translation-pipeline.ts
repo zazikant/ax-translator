@@ -29,7 +29,7 @@
  * attached to their content, so chunking remains a caller-side concern here.
  *
  * Streaming note: /api/translate-stream wraps this pipeline. Its fast path
- * calls hy4ChatCompletion directly for live token streaming and builds
+ * calls minimaxChatCompletion directly for live token streaming and builds
  * its prompts via buildTranslatePrompts() — the SAME prompt builder this
  * pipeline uses — so both paths stay word-to-word identical.
  */
@@ -199,7 +199,7 @@ class TranslationPipeline {
   /**
    * Wrap an async API call with rate-limit / transient error logging.
    * Does NOT retry or loop — a failure is surfaced to the caller immediately
-   * (the transport-level retry inside hy4-client is the only retry layer).
+   * (the transport-level retry inside minimax-m3-client is the only retry layer).
    * Adapted from atomic-graph-opencode's callWithRetryAwareness().
    */
   private async callWithRetryAwareness<T>(

@@ -7,22 +7,22 @@
  *
  * Event types:
  *   { type: 'stage-start',  stage, ts }
- *   { type: 'log',          line, ts }      // raw [hy4] log lines
- *   { type: 'chunk',        text, ts }      // live tokens for current stage
+ *   { type: 'log',          line, ts }      // raw [minimax-m3] log lines
+ *   { type: 'chunk',        text, ts }      // live tokens for current stage (think-free)
  *   { type: 'stage-end',    stage, elapsedMs, ok, summary, ts }
  *   { type: 'pipeline-end', result, ts }
  *   { type: 'error',        message, ts }
  *
- * The fast path calls hy4ChatCompletion directly for live token
+ * The fast path calls minimaxChatCompletion directly for live token
  * streaming, and builds its prompts via buildTranslatePrompts() — the SAME
  * builder the non-streaming path uses — and applies the Bible's
  * runFast echo detection (one forceful retry with the anti-echo prompt).
  * There is NO JSON-validate stage: translation streams directly, and the
- * only retry layers are hy4-client's transport-level retry/auto-continue
+ * only retry layers are minimax-m3-client's transport-level retry/auto-continue
  * and the single echo-guard retry.
  */
 
-import { hy4ChatCompletion, DEFAULT_MODEL } from './hy4-client';
+import { minimaxChatCompletion, DEFAULT_MODEL } from './minimax-m3-client';
 import { calculateMaxTokens } from './llm-client';
 import {
   TranslationRequest,
@@ -44,7 +44,7 @@ export type PipelineEvent =
 export type EmitFn = (event: PipelineEvent) => void;
 
 /**
- * Streaming fast translation: a single controlled Hy4 call (plus an echo
+ * Streaming fast translation: a single controlled MiniMax M3 call (plus an echo
  * retry when needed), using the AX pipeline's prompts verbatim.
  * Emits stage-start → chunks → stage-end → pipeline-end.
  */
@@ -61,8 +61,8 @@ export async function runFastTranslationStream(
 
   // AX DSPy: stage-specific temperature (0.3) and dynamic max_tokens
   // (calculateMaxTokens from llm-client, ported from atomic-graph-opencode).
-  // These values fit within hy4's 64K-token per-call output limit;
-  // the auto-continue loop in hy4ChatCompletion stays as a safety net.
+  // These values fit comfortably within the per-call output budget;
+  // the auto-continue loop in minimaxChatCompletion stays as a safety net.
   const isSameLanguage = isSameLanguageMode(input);
   const maxTokens = calculateMaxTokens(input.text, 'translate', isSameLanguage);
   emit({
@@ -78,7 +78,7 @@ export async function runFastTranslationStream(
   // Shared inner call so the echo retry reuses the exact same streaming path.
   const streamTranslate = async (isRetry: boolean): Promise<{ attempts: number; continuations: number; truncated: boolean }> => {
     const prompts = isRetry ? buildTranslatePrompts(input, true) : { systemPrompt, userContent };
-    const result = await hy4ChatCompletion({
+    const result = await minimaxChatCompletion({
       model: input.model,
       messages: [
         { role: 'system', content: prompts.systemPrompt },

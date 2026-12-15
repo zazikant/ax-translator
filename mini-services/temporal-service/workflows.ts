@@ -99,7 +99,7 @@ export async function translateWorkflow(input: TranslateWorkflowInput): Promise<
   let translatedText = '';
   let qualityScore = 0;
   let issues: string[] = [];
-  let model = input.model || 'hy4';
+  let model = input.model || 'minimax-m3';
 
   // ─── Stage 1: Translate ─────────────────────────────────────────────────
 

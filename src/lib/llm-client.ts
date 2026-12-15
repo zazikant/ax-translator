@@ -1,5 +1,5 @@
 /**
- * AX DSPy LLM helpers + retry-aware call layer for the Hy4 transport.
+ * AX DSPy LLM helpers + retry-aware call layer for the MiniMax M3 transport.
  *
  * The pipeline-level helpers below are ported word-to-word from
  * atomic-graph-opencode (the "Bible" AX DSPy reference implementation):
@@ -7,12 +7,14 @@
  * - getStageTemperature (translate=0.3, validate=0.1, refine=0.2)
  * - parseLLMJson + recoverTruncatedJSON (robust JSON parsing chain)
  *
- * The HTTP part of callLLM delegates to hy4ChatCompletion() in
- * hy4-client.ts so the pipeline keeps this repo's transport behaviors:
- * - MODEL_MAX_TOKENS_CAP (64K/call for hy4) — stage-based values
+ * The HTTP part of callLLM delegates to minimaxChatCompletion() in
+ * minimax-m3-client.ts so the pipeline keeps this repo's transport behaviors:
+ * - MODEL_MAX_TOKENS_CAP (client-side guard) — stage-based values
  *   (up to 8192) fit in a single call; the auto-continue loop stays as a
  *   safety net for truncated generations.
  * - reasoning_content fallback when content is empty.
+ * - inline <think>...</think> stripping (minimax-m3 streams its
+ *   chain-of-thought inside content tags — verified live 2026-12-15).
  *
  * On top of that transport, callLLM adds the Bible's proxy-route retry
  * policy (ported word-to-word from atomic-graph-opencode's proxy route):
@@ -20,7 +22,7 @@
  * - Non-retryable errors fail fast with descriptive messages
  */
 
-import { hy4ChatCompletion, isRetryableError, DEFAULT_MODEL as HY4_DEFAULT_MODEL } from './hy4-client';
+import { minimaxChatCompletion, isRetryableError, DEFAULT_MODEL as MINIMAX_DEFAULT_MODEL } from './minimax-m3-client';
 
 // ─── Retry Configuration (from atomic-graph-opencode's proxy route) ─────────
 
@@ -80,8 +82,8 @@ export function estimateTokens(text: string): number {
  * For cross-language translation and refinement, output ≈ input × 1.5.
  * For validation, output is small JSON (~1024 is enough).
  *
- * Minimum 2048, maximum 8192. These values fit within hy4's 64K-token
- * per-call output limit, so each stage runs in a single call (the transport's
+ * Minimum 2048, maximum 8192. These values fit comfortably within the
+ * per-call output budget, so each stage runs in a single call (the transport's
  * auto-continue loop remains as a safety net).
  */
 export function calculateMaxTokens(
@@ -113,7 +115,7 @@ export function getStageTemperature(stage: 'translate' | 'validate' | 'refine'):
   }
 }
 
-// ─── Core LLM Call (with AX DSPy retry loop over the Hy4 transport) ─────────
+// ─── Core LLM Call (with AX DSPy retry loop over the MiniMax M3 transport) ─────────
 
 /**
  * Convenience: Call with system prompt + user content + API key.
@@ -122,7 +124,7 @@ export function getStageTemperature(stage: 'translate' | 'validate' | 'refine'):
  * Retry loop ported word-to-word from atomic-graph-opencode's proxy route:
  * - Up to MAX_RETRIES attempts on 429/5xx with RETRY_DELAY_MS delay
  * - Non-retryable errors fail fast with a descriptive message
- * (Retriability is classified by hy4-client's isRetryableError, which
+ * (Retriability is classified by minimax-m3-client's isRetryableError, which
  * covers 429/5xx statuses plus transient network errors — the same set the
  * Bible's proxy route retries on.)
  */
@@ -145,7 +147,7 @@ export async function callLLM(
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const result = await hy4ChatCompletion({
+      const result = await minimaxChatCompletion({
         model,
         messages,
         maxTokens,
@@ -162,7 +164,7 @@ export async function callLLM(
       lastStatus = e?.status || 0;
 
       // Retryable = 429/5xx statuses (Bible proxy-route set) plus transient
-      // network errors (hy4-client's classification).
+      // network errors (minimax-m3-client's classification).
       const retryable = RETRYABLE_STATUS_CODES.has(lastStatus) || isRetryableError(e);
 
       // Non-retryable errors surface immediately so the UI shows a real
@@ -635,4 +637,4 @@ function recoverArrayElements(text: string, arrayStartIndex: number): unknown[] 
   return elements;
 }
 
-export { HY4_DEFAULT_MODEL as DEFAULT_MODEL };
+export { MINIMAX_DEFAULT_MODEL as DEFAULT_MODEL };

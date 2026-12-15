@@ -4,7 +4,7 @@ Test with example to solve a complex thinking
 
 ## AX DSPy Pipeline
 
-The translation pipeline is derived from the [atomic-graph-opencode](https://github.com/zazikant/atomic-graph-opencode) AX DSPy reference implementation, while serving this repo's output contract (`translatedText` + `qualityScore` 0-100) and its Hy4 transport + SSE streaming architecture.
+The translation pipeline is derived from the [atomic-graph-opencode](https://github.com/zazikant/atomic-graph-opencode) AX DSPy reference implementation, while serving this repo's output contract (`translatedText` + `qualityScore` 0-100) and its MiniMax M3 transport + SSE streaming architecture.
 
 The JSON-validate stage (and the validate → refine → revalidate loop) was **removed on purpose**: the JSON self-critique step could silently retry/loop on JSON parsing, adding long invisible waits before any output appeared. Translation now runs a single pass and streams directly:
 
@@ -21,7 +21,7 @@ Kept patterns:
 - **buildTranslatePrompts()** — single source of truth for translate-stage prompts, shared word-to-word by the non-streaming pipeline AND the streaming fast path (`/api/translate-stream`)
 - **Echo detection** — >80% input overlap detection with forceful retry prompt (cross-language mode), applied in both the non-streaming pipeline and the streaming fast path
 - **Stage-specific temperature** — translate=0.3
-- **Stage-based calculateMaxTokens** — translate 2048-32768 (same-language transformation keeps the 4× multiplier; hy4 accepts up to 64K output tokens per call, so stage values fit in a single call — the auto-continue loop stays as a safety net)
+- **Stage-based calculateMaxTokens** — translate 2048-32768 (same-language transformation keeps the 4× multiplier — so stage values fit in a single call — the auto-continue loop stays as a safety net)
 - **No JSON-validate stage** — no JSON parsing, no silent retry/loop; failures surface immediately
 
 ## Write a telegraphic speech based on the idea::
@@ -87,7 +87,7 @@ Man: starving. Enters restaurant. Waiter: menu. Man: eyes menu, brain: “food?�
 
 # Ax Translator — DSPy-like Translation Pipeline
 
-Translate text into clean, understandable language using a DSPy-inspired pipeline powered by Tencent Hy4.
+Translate text into clean, understandable language using a DSPy-inspired pipeline powered by MiniMax M3.
 
 ## Features
 
@@ -101,7 +101,7 @@ Translate text into clean, understandable language using a DSPy-inspired pipelin
 
 - **Frontend**: Next.js 16, React 19, shadcn/ui, Tailwind CSS
 - **Backend**: Next.js API Routes with embedded pipeline
-- **LLM**: Tencent Hy4 (`hy4`) via the OpenCode Go gateway (`opencode.ai/zen/go/v1`)
+- **LLM**: MiniMax M3 (`minimax-m3`) via the OpenCode Go gateway (`opencode.ai/zen/go/v1`)
 
 ## Getting Started
 
@@ -147,7 +147,7 @@ OPENCODE_API_KEY=oc_sk_xxxxx
 ## How the Pipeline Works
 
 ### Single Pass: Translate
-Tencent Hy4 (`hy4`, 1M-token context) translates your text with a carefully compiled system prompt that preserves meaning and tone, and the output streams token-by-token to the browser. The model accepts up to 64K output tokens per call, and an auto-continue loop in the Hy4 client transparently chains continuation calls if an output is ever truncated — the user sees continuous token streaming with no visible boundary between calls.
+MiniMax M3 (`minimax-m3`) translates your text with a carefully compiled system prompt that preserves meaning and tone, and the output streams token-by-token to the browser. An auto-continue loop in the MiniMax M3 client transparently chains continuation calls if an output is ever truncated — the user sees continuous token streaming with no visible boundary between calls.
 
 There is no validate/refine stage: a JSON-validate step that could silently retry/loop was removed so translation always streams directly. If the model echoes the input instead of translating (cross-language mode), one forceful retry with the anti-echo prompt is attempted.
 
@@ -161,7 +161,7 @@ src/
 │   └── api/translate/
 │       └── route.ts          # API route (calls pipeline)
 ├── lib/
-│   ├── hy4-client.ts         # Hy4 API client (OpenCode Go gateway)
+│   ├── minimax-m3-client.ts         # MiniMax M3 API client (OpenCode Go gateway)
 │   └── translation-pipeline.ts  # DSPy-like pipeline
 └── components/ui/            # shadcn/ui components
 ```

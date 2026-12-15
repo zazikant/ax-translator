@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { text, sourceLanguage, targetLanguage, model, fast } = body;
 
-    // The OpenCode API key (for Hy4) is no longer accepted from the client.
+    // The OpenCode API key (for MiniMax M3) is no longer accepted from the client.
     // It must be configured server-side via the OPENCODE_API_KEY environment
     // variable (e.g. in Vercel Project Settings → Environment Variables).
     const resolvedApiKey = process.env.OPENCODE_API_KEY;

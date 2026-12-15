@@ -2,7 +2,7 @@
  * Ax Translator — Temporal Activities
  *
  * Activities are the "doing" layer. They perform side-effects like calling
- * the Hy4 LLM API (Tencent Hunyuan via the OpenCode Go gateway), validating
+ * the MiniMax M3 LLM API (via the OpenCode Go gateway), validating
  * translations, and refining them.
  *
  * DSPy/Ax design principles:
@@ -73,18 +73,18 @@ export interface RefineOutput {
   improvements: string[];
 }
 
-// ─── Hy4 API Client (OpenCode Go gateway) ────────────────────────────────────
+// ─── MiniMax M3 API Client (OpenCode Go gateway) ────────────────────────────────────
 
 const OPENCODE_BASE_URL = 'https://opencode.ai/zen/go/v1';
-const DEFAULT_MODEL = 'hy4';
+const DEFAULT_MODEL = 'minimax-m3';
 
 // The OpenCode Go gateway requires an x-opencode-session routing header.
 const OPENCODE_SESSION_ID =
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-    ? `hy4-temporal-${crypto.randomUUID()}`
-    : `hy4-temporal-${Date.now()}`;
+    ? `minimax-m3-temporal-${crypto.randomUUID()}`
+    : `minimax-m3-temporal-${Date.now()}`;
 
-async function callHy4LLM(
+async function callMinimaxLLM(
   systemPrompt: string,
   userContent: string,
   apiKey: string,
@@ -97,7 +97,7 @@ async function callHy4LLM(
   const timeout = setTimeout(() => controller.abort(), 120_000); // 2 min timeout
 
   try {
-    console.log(`[Hy4] Calling model: ${modelName}`);
+    console.log(`[MiniMax M3] Calling model: ${modelName}`);
     const response = await fetch(`${OPENCODE_BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: {
@@ -122,20 +122,20 @@ async function callHy4LLM(
 
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`Hy4 API error via OpenCode gateway (${response.status}): ${errText}`);
+      throw new Error(`MiniMax M3 API error via OpenCode gateway (${response.status}): ${errText}`);
     }
 
     const data = await response.json();
     const content = data.choices?.[0]?.message?.content ?? '';
     if (!content) {
-      throw new Error('Hy4 API returned empty response');
+      throw new Error('MiniMax M3 API returned empty response');
     }
-    console.log(`[Hy4] Response received (${content.length} chars)`);
+    console.log(`[MiniMax M3] Response received (${content.length} chars)`);
     return content;
   } catch (err: any) {
     clearTimeout(timeout);
     if (err.name === 'AbortError') {
-      throw new Error('Hy4 API request timed out after 120s');
+      throw new Error('MiniMax M3 API request timed out after 120s');
     }
     throw err;
   }
@@ -157,8 +157,8 @@ Rules:
 - If the text contains technical terms, use the standard terminology in the target language
 - Output ONLY the translated text, nothing else.`;
 
-  safeHeartbeat('Calling Hy4 LLM for translation');
-  const result = await callHy4LLM(systemPrompt, input.text, input.apiKey, input.model, 2048, 0.3);
+  safeHeartbeat('Calling MiniMax M3 LLM for translation');
+  const result = await callMinimaxLLM(systemPrompt, input.text, input.apiKey, input.model, 2048, 0.3);
 
   // Strip any markdown code blocks or quotes the LLM might add
   const cleaned = result
@@ -207,8 +207,8 @@ Translation (${input.targetLanguage}):
 ${input.translatedText}
 """`;
 
-  safeHeartbeat('Calling Hy4 LLM for validation');
-  const result = await callHy4LLM(systemPrompt, userContent, input.apiKey, input.model, 1024, 0.1);
+  safeHeartbeat('Calling MiniMax M3 LLM for validation');
+  const result = await callMinimaxLLM(systemPrompt, userContent, input.apiKey, input.model, 1024, 0.1);
 
   try {
     // Try to parse JSON from the response
@@ -252,8 +252,8 @@ ${input.translatedText}
 Issues found with the current translation:
 ${issuesList}`;
 
-  safeHeartbeat('Calling Hy4 LLM for refinement');
-  const result = await callHy4LLM(systemPrompt, userContent, input.apiKey, input.model, 2048, 0.2);
+  safeHeartbeat('Calling MiniMax M3 LLM for refinement');
+  const result = await callMinimaxLLM(systemPrompt, userContent, input.apiKey, input.model, 2048, 0.2);
 
   const cleaned = result
     .replace(/^```[\w]*\n?/m, '')

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 
 /**
- * Debug endpoint to verify Hy4 (via OpenCode Go gateway) connectivity from
+ * Debug endpoint to verify MiniMax M3 (via OpenCode Go gateway) connectivity from
  * inside Vercel. Hits the /models endpoint (cheap, no token cost) and reports timings.
  *
  * Usage: GET /api/debug
@@ -64,7 +64,7 @@ export async function GET(request: Request) {
   const apiKey = process.env.OPENCODE_API_KEY;
 
   // Test other candidate models for translation quality.
-  if (mode === 'chat-hy4') {
+  if (mode === 'chat-minimax-m3') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
@@ -77,7 +77,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4',
+          model: 'minimax-m3',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 32,
           temperature: 0,
@@ -87,7 +87,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-hy4',
+        mode: 'chat-minimax-m3',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -95,14 +95,14 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-hy4',
+        mode: 'chat-minimax-m3',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  if (mode === 'chat-hy4-pong') {
+  if (mode === 'chat-minimax-m3-pong') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
@@ -115,7 +115,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4',
+          model: 'minimax-m3',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 32,
           temperature: 0,
@@ -125,7 +125,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-hy4-pong',
+        mode: 'chat-minimax-m3-pong',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -133,7 +133,7 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-hy4-pong',
+        mode: 'chat-minimax-m3-pong',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
@@ -178,10 +178,12 @@ export async function GET(request: Request) {
     }
   }
 
-  // Test the hy4-flash variant (lower-cost tier) for family coverage.
-  // If hy4 works but hy4-flash doesn't, the issue is specific to
-  // hy4-flash (rate-limit, reasoning path, etc).
-  if (mode === 'chat-hy4-flash') {
+  // Test the 'low' reasoning_effort tier for effort coverage.
+  // minimax-m3 has no separate flash variant on this gateway (verified via
+  // the gateway probe), so family coverage now means effort-tier coverage:
+  // if the default 'none' calls work but 'low' doesn't, the issue is
+  // specific to that tier (rate-limit, reasoning path, etc).
+  if (mode === 'chat-minimax-m3-low') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
@@ -194,17 +196,18 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4-flash',
+          model: 'minimax-m3',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 32,
           temperature: 0,
+          reasoning_effort: 'low',
           stream: false,
         }),
       });
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-hy4-flash',
+        mode: 'chat-minimax-m3-low',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -212,15 +215,15 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-hy4-flash',
+        mode: 'chat-minimax-m3-low',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  // Test hy4 with larger max_tokens (so content is non-null).
-  if (mode === 'chat-hy4-big') {
+  // Test minimax-m3 with larger max_tokens (so content is non-null).
+  if (mode === 'chat-minimax-m3-big') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
@@ -233,7 +236,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4',
+          model: 'minimax-m3',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 1024,
           temperature: 0,
@@ -243,7 +246,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-hy4-big',
+        mode: 'chat-minimax-m3-big',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -251,17 +254,18 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-hy4-big',
+        mode: 'chat-minimax-m3-big',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  // Test hy4 — the production default.
-  // Sends reasoning_effort:'none' (hy4 accepts 'none' | 'high') and reads back
-  // the full body so we can verify the model is responding correctly.
-  if (mode === 'chat-hy4-no-effort') {
+  // Test minimax-m3 — the production default.
+  // Sends reasoning_effort:'none' (minimax-m3 accepts 'none' | 'low' | 'high'
+  // — verified live) and reads back the full body so we can verify the model
+  // is responding correctly.
+  if (mode === 'chat-minimax-m3-no-effort') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
@@ -274,7 +278,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4',
+          model: 'minimax-m3',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 1024,
           temperature: 0,
@@ -285,7 +289,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-hy4-no-effort',
+        mode: 'chat-minimax-m3-no-effort',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 600),
@@ -293,7 +297,7 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-hy4-no-effort',
+        mode: 'chat-minimax-m3-no-effort',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
@@ -343,7 +347,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4',
+          model: 'minimax-m3',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 16,
           temperature: 0,
@@ -382,7 +386,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4',
+          model: 'minimax-m3',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 16,
           temperature: 0,
@@ -461,8 +465,11 @@ export async function GET(request: Request) {
   }
 
   // 2) Tiny chat completion to verify the actual endpoint works (streaming).
-  //    Uses hy4 — the production default —
-  //    with reasoning_effort:'none' (hy4's spec allows 'none' | 'high').
+  //    Uses minimax-m3 — the production default —
+  //    with reasoning_effort:'none' (minimax-m3 accepts 'none' | 'low' |
+  //    'high' — verified live). Note the model streams its reasoning INLINE
+  //    via <think>...</think> tags in content; this drain test only counts
+  //    bytes, so that doesn't matter here.
   //    This is the smallest possible real call that exercises the same code
   //    path the translate endpoints hit.
   let chatOk = false;
@@ -480,7 +487,7 @@ export async function GET(request: Request) {
         'x-opencode-session': OPENCODE_SESSION_ID,
       },
       body: JSON.stringify({
-        model: 'hy4',
+        model: 'minimax-m3',
         messages: [{ role: 'user', content: 'Reply with the single word: pong' }],
         max_tokens: 16,
         temperature: 0,

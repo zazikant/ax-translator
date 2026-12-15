@@ -21,7 +21,7 @@ Kept patterns:
 - **buildTranslatePrompts()** — single source of truth for translate-stage prompts, shared word-to-word by the non-streaming pipeline AND the streaming fast path (`/api/translate-stream`)
 - **Echo detection** — >80% input overlap detection with forceful retry prompt (cross-language mode), applied in both the non-streaming pipeline and the streaming fast path
 - **Stage-specific temperature** — translate=0.3
-- **Stage-based calculateMaxTokens** — translate 2048-32768 (same-language transformation keeps the 4× multiplier; hy4-flash accepts up to 64K output tokens per call, so stage values fit in a single call — the auto-continue loop stays as a safety net)
+- **Stage-based calculateMaxTokens** — translate 2048-32768 (same-language transformation keeps the 4× multiplier; hy4 accepts up to 64K output tokens per call, so stage values fit in a single call — the auto-continue loop stays as a safety net)
 - **No JSON-validate stage** — no JSON parsing, no silent retry/loop; failures surface immediately
 
 ## Write a telegraphic speech based on the idea::
@@ -87,7 +87,7 @@ Man: starving. Enters restaurant. Waiter: menu. Man: eyes menu, brain: “food?�
 
 # Ax Translator — DSPy-like Translation Pipeline
 
-Translate text into clean, understandable language using a DSPy-inspired pipeline powered by Tencent Hy4 Flash.
+Translate text into clean, understandable language using a DSPy-inspired pipeline powered by Tencent Hy4.
 
 ## Features
 
@@ -101,7 +101,7 @@ Translate text into clean, understandable language using a DSPy-inspired pipelin
 
 - **Frontend**: Next.js 16, React 19, shadcn/ui, Tailwind CSS
 - **Backend**: Next.js API Routes with embedded pipeline
-- **LLM**: Tencent Hy4 Flash (`hy4-flash`) via the OpenCode Go gateway (`opencode.ai/zen/go/v1`)
+- **LLM**: Tencent Hy4 (`hy4`) via the OpenCode Go gateway (`opencode.ai/zen/go/v1`)
 
 ## Getting Started
 
@@ -147,7 +147,7 @@ OPENCODE_API_KEY=oc_sk_xxxxx
 ## How the Pipeline Works
 
 ### Single Pass: Translate
-Tencent Hy4 Flash (`hy4-flash`, 1M-token context) translates your text with a carefully compiled system prompt that preserves meaning and tone, and the output streams token-by-token to the browser. The model accepts up to 64K output tokens per call, and an auto-continue loop in the Hy4 client transparently chains continuation calls if an output is ever truncated — the user sees continuous token streaming with no visible boundary between calls.
+Tencent Hy4 (`hy4`, 1M-token context) translates your text with a carefully compiled system prompt that preserves meaning and tone, and the output streams token-by-token to the browser. The model accepts up to 64K output tokens per call, and an auto-continue loop in the Hy4 client transparently chains continuation calls if an output is ever truncated — the user sees continuous token streaming with no visible boundary between calls.
 
 There is no validate/refine stage: a JSON-validate step that could silently retry/loop was removed so translation always streams directly. If the model echoes the input instead of translating (cross-language mode), one forceful retry with the anti-echo prompt is attempted.
 

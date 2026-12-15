@@ -115,7 +115,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4-flash',
+          model: 'hy4',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 32,
           temperature: 0,
@@ -178,10 +178,10 @@ export async function GET(request: Request) {
     }
   }
 
-  // Test a Hy4 variant (no reasoning_effort — model picks its default depth).
-  // If this works on Vercel but hy4-flash doesn't, the issue is
-  // specific to hy4-flash (rate-limit, reasoning path, etc).
-  if (mode === 'chat-hy4-tiny') {
+  // Test the hy4-flash variant (lower-cost tier) for family coverage.
+  // If hy4 works but hy4-flash doesn't, the issue is specific to
+  // hy4-flash (rate-limit, reasoning path, etc).
+  if (mode === 'chat-hy4-flash') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
@@ -204,7 +204,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-hy4-tiny',
+        mode: 'chat-hy4-flash',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -212,14 +212,14 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-hy4-tiny',
+        mode: 'chat-hy4-flash',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  // Test hy4-flash with larger max_tokens (so content is non-null).
+  // Test hy4 with larger max_tokens (so content is non-null).
   if (mode === 'chat-hy4-big') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
@@ -233,7 +233,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4-flash',
+          model: 'hy4',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 1024,
           temperature: 0,
@@ -258,10 +258,10 @@ export async function GET(request: Request) {
     }
   }
 
-  // Test hy4-flash — the production default.
-  // Sends reasoning_effort:'low' (keeps TTFB fast) and reads back
+  // Test hy4 — the production default.
+  // Sends reasoning_effort:'none' (hy4 accepts 'none' | 'high') and reads back
   // the full body so we can verify the model is responding correctly.
-  if (mode === 'chat-hy4-low-effort') {
+  if (mode === 'chat-hy4-no-effort') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
@@ -274,18 +274,18 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4-flash',
+          model: 'hy4',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 1024,
           temperature: 0,
-          reasoning_effort: 'low',
+          reasoning_effort: 'none',
           stream: false,
         }),
       });
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-hy4-low-effort',
+        mode: 'chat-hy4-no-effort',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 600),
@@ -293,7 +293,7 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-hy4-low-effort',
+        mode: 'chat-hy4-no-effort',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
@@ -343,7 +343,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4-flash',
+          model: 'hy4',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 16,
           temperature: 0,
@@ -382,7 +382,7 @@ export async function GET(request: Request) {
           'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'hy4-flash',
+          model: 'hy4',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 16,
           temperature: 0,
@@ -461,8 +461,8 @@ export async function GET(request: Request) {
   }
 
   // 2) Tiny chat completion to verify the actual endpoint works (streaming).
-  //    Uses hy4-flash — the production default —
-  //    with reasoning_effort:'low' (keeps the reasoning trail short).
+  //    Uses hy4 — the production default —
+  //    with reasoning_effort:'none' (hy4's spec allows 'none' | 'high').
   //    This is the smallest possible real call that exercises the same code
   //    path the translate endpoints hit.
   let chatOk = false;
@@ -476,13 +476,15 @@ export async function GET(request: Request) {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
+        // Required by the Go gateway (MissingSessionID otherwise).
+        'x-opencode-session': OPENCODE_SESSION_ID,
       },
       body: JSON.stringify({
-        model: 'hy4-flash',
+        model: 'hy4',
         messages: [{ role: 'user', content: 'Reply with the single word: pong' }],
         max_tokens: 16,
         temperature: 0,
-        reasoning_effort: 'low',
+        reasoning_effort: 'none',
         stream: true,
       }),
     });

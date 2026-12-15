@@ -2616,7 +2616,7 @@ Primary Translation
       // Per-chunk pipeline-level retry (3 attempts) for resilience.
       if (isLargeInput) {
         setCurrentStage('chunking');
-        // ~6K tokens per chunk. hy4-flash handles 6K input + ~9K output
+        // ~6K tokens per chunk. hy4 handles 6K input + ~9K output
         // so 6K input + ~9K output (1.5×) + reasoning overhead fits
         // comfortably in a single 30s Vercel Edge call. Larger chunks
         // mean fewer requests, fewer cooldowns, and faster end-to-end.
@@ -2731,7 +2731,7 @@ Primary Translation
           // Wait before starting the next chunk so the gateway's rate-limit
           // window has time to reset. Adaptive based on how the previous
           // chunk went:
-          //   - Succeeded on first attempt:  3s (hy4-flash handles
+          //   - Succeeded on first attempt:  3s (hy4 handles
           //                                  burst traffic well; brief breather)
           //   - Succeeded after retries:   10s (something was flaky)
           //   - Failed all attempts:       30s (rate limit likely)
@@ -2796,7 +2796,7 @@ Primary Translation
           qualityScore: succeededChunks > 0 ? Math.round(totalQuality / succeededChunks) : 0,
           attempts: totalAttempts,
           refinements: totalRefinements,
-          model: 'hy4-flash',
+          model: 'hy4',
           pipeline: [`chunked-${chunks.length}-${succeededChunks}ok`],
         };
         setResult(combinedResult);
@@ -2956,13 +2956,13 @@ Primary Translation
             </div>
             <div>
               <h1 className="text-xl font-bold tracking-tight">Ax Translator</h1>
-              <p className="text-xs text-muted-foreground">DSPy-like translation pipeline powered by Tencent Hy4 Flash</p>
+              <p className="text-xs text-muted-foreground">DSPy-like translation pipeline powered by Tencent Hy4</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="outline" className="gap-1 text-xs">
               <Zap className="size-3" />
-              Hy4 Flash
+              Hy4
             </Badge>
           </div>
         </div>
@@ -3145,11 +3145,11 @@ Primary Translation
                           <p className="text-sm font-medium">
                             {chunkProgress
                               ? `${STAGE_LABELS[currentStage]} — Chunk ${chunkProgress.done + 1} of ${chunkProgress.total}`
-                              : STAGE_LABELS[currentStage] || 'Calling Hy4 Flash...'}
+                              : STAGE_LABELS[currentStage] || 'Calling Hy4...'}
                           </p>
                           <p className="text-xs text-muted-foreground">
                             {currentStage === 'chunking' && 'Splitting text into manageable chunks...'}
-                            {currentStage === 'translate' && 'Streaming tokens from Hy4 Flash...'}
+                            {currentStage === 'translate' && 'Streaming tokens from Hy4...'}
                           </p>
                         </div>
                       </div>
@@ -3473,7 +3473,7 @@ Primary Translation
                       <p className="text-sm font-medium">Translate</p>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      Hy4 Flash translates your text with a carefully compiled prompt. Large texts are auto-chunked at ~6K token boundaries.
+                      Hy4 translates your text with a carefully compiled prompt. Large texts are auto-chunked at ~6K token boundaries.
                     </p>
                   </div>
                   <div className="space-y-2 p-4 rounded-lg bg-muted/50">
@@ -3559,7 +3559,7 @@ Primary Translation
       <footer className="border-t mt-auto">
         <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between text-xs text-muted-foreground">
           <span>Ax Translator — DSPy-like Translation Pipeline</span>
-          <span>Powered by Hy4 Flash (Tencent Hunyuan)</span>
+          <span>Powered by Hy4 (Tencent Hunyuan)</span>
         </div>
       </footer>
     </div>

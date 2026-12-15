@@ -9,7 +9,7 @@ import { runFastTranslationStream, runTranslationPipelineStream, PipelineEvent }
  *
  * Response: text/event-stream
  *   data: {"type":"stage-start","stage":"translate","ts":1234567890}
- *   data: {"type":"log","line":"[hy4] start  model=hy4-flash ...","ts":...}
+ *   data: {"type":"log","line":"[hy4] start  model=hy4 ...","ts":...}
  *   data: {"type":"chunk","text":"न","ts":...}
  *   data: {"type":"chunk","text":"म","ts":...}
  *   data: {"type":"stage-end","stage":"translate","elapsedMs":1234,"ok":true,...}

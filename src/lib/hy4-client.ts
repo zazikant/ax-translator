@@ -3,21 +3,21 @@
  * controlled, logged calls.
  *
  * Each call to callHy4LLM:
- *   - Streams the response (chunk-by-chunk) from hy4-flash
+ *   - Streams the response (chunk-by-chunk) from hy4
  *   - Has a hard per-call timeout (DEFAULT_CALL_TIMEOUT_MS)
  *   - Retries once with backoff on transient failures (429 / 5xx / network resets)
  *   - Auto-continues when finish_reason === 'length' (kept as a safety net —
- *     hy4-flash accepts up to 64K output tokens per call, so the loop rarely
+ *     hy4 accepts up to 64K output tokens per call, so the loop rarely
  *     triggers; it chains continuation calls if a response is ever truncated)
  *   - Emits structured log lines so the pipeline can show progress:
- *       [hy4] start  model=hy4-flash max_tokens=8192 temp=0.3
+ *       [hy4] start  model=hy4 max_tokens=8192 temp=0.3
  *       [hy4] ttfb=523ms first_content="..."
  *       [hy4] done   elapsed=1234ms content_chars=987 reasoning_chars=4321
  *       [hy4] retry  attempt=2 reason="AbortError"
  *
  * Base URL: https://opencode.ai/zen/go/v1 (OpenCode Go gateway,
  * OpenAI Chat Completions compatible)
- * Default model: hy4-flash
+ * Default model: hy4
  *
  * Gateway requirements:
  *   - Authorization: Bearer <OPENCODE_API_KEY>  (key from opencode.ai/console/go)
@@ -41,21 +41,24 @@ const OPENCODE_SESSION_ID =
     ? `hy4-${crypto.randomUUID()}`
     : `hy4-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-// Default model: hy4-flash (Tencent Hunyuan Hy4 Flash, 1M context).
-// Fast, clean content output via the reasoning_content channel, strong
-// multilingual quality — well suited to the translation pipeline.
-// Up to 64K output tokens per call; the auto-continue loop in
-// hy4ChatCompletion remains as a safety net for truncated responses.
-const DEFAULT_MODEL = 'hy4-flash';
+// Default model: hy4 (Tencent Hunyuan Hy4 flagship, 1M-token context).
+// Tencent's next-generation multimodal productivity model with strong agent
+// and complex-task capabilities — strong multilingual quality, well suited
+// to the translation pipeline. Up to 64K output tokens per call (gateway
+// spec); the auto-continue loop in hy4ChatCompletion remains as a safety
+// net for truncated responses.
+const DEFAULT_MODEL = 'hy4';
 
-// hy4-flash accepts up to 64K output tokens per call. We still cap max_tokens
-// at the model's documented limit as a guard — the caller doesn't need to
-// know the model's limit. The auto-continue loop (maxContinuations=3) would
-// chain further calls if a response were ever truncated mid-generation.
+// hy4 accepts up to 64K output tokens per call (65,536 per the gateway's
+// model spec). We still cap max_tokens at the model's documented limit as a
+// guard — the caller doesn't need to know the model's limit. The
+// auto-continue loop (maxContinuations=3) would chain further calls if a
+// response were ever truncated mid-generation.
 const MODEL_MAX_TOKENS_CAP = 65_536;
 
 // Per-call timeout: 120s. Matches google-ads-subagent-vercel/lib/models.ts.
-// hy4-flash TTFB on the OpenCode gateway is typically 2-6s; 120s is the
+// hy4 TTFB on the OpenCode gateway is typically 2-8s (flagship tier, a bit
+// deeper than hy4-flash); 120s is the
 // client-side ceiling. On Hobby Vercel the function is killed at 30s first,
 // so the effective budget stays 30s. On Pro (300s Edge cap) this gives the
 // model comfortable room.
@@ -65,11 +68,19 @@ const MODEL_MAX_TOKENS_CAP = 65_536;
 export const DEFAULT_CALL_TIMEOUT_MS = 120_000;
 export const DEFAULT_MAX_RETRIES = 1;
 
-// Hy4 exposes a reasoning channel (reasoning_content). 'low' keeps the model
-// fast while still surfacing a short chain-of-thought in `reasoning_content`
-// for debugging. We never stream reasoning to the user — only finished
+// Hy4 exposes a reasoning channel (reasoning_content). The flagship hy4
+// accepts reasoning_effort 'none' | 'high' only — 'none' keeps translation
+// calls fast and cheap (no chain-of-thought tokens billed). hy4-flash
+// accepts 'low'. We never stream reasoning to the user — only finished
 // `content`.
 const DEFAULT_REASONING_EFFORT = 'low' as const;
+
+// Model-aware effort: the gateway rejects 'low' for hy4 (its spec allows
+// only 'none' | 'high'), so the flagship gets 'none'; other models
+// (hy4-flash) keep the fast 'low' default.
+function reasoningEffortFor(model: string): string {
+  return model === 'hy4' ? 'none' : DEFAULT_REASONING_EFFORT;
+}
 
 export interface Hy4ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -291,7 +302,7 @@ export async function hy4ChatCompletion(
   const timeoutMs = opts.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
   const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
   const maxContinuations = opts.maxContinuations ?? 3;
-  // Cap max_tokens at the model's documented limit (64K for hy4-flash).
+  // Cap max_tokens at the model's documented limit (64K for hy4).
   // The caller may request more, but the API would reject or silently clamp
   // values above the model's limit. We cap here so the caller doesn't need
   // to know the model's limit — the auto-continue loop handles any long
@@ -332,10 +343,9 @@ export async function hy4ChatCompletion(
             messages,
             max_tokens: effectiveMaxTokens,
             temperature: opts.temperature ?? 0.7,
-            // Hy4 accepts reasoning_effort. 'low' keeps TTFB fast while
-            // still producing a small reasoning trail we can inspect for
-            // debugging.
-            reasoning_effort: DEFAULT_REASONING_EFFORT,
+            // reasoning_effort is model-aware: hy4 gets 'none' (its spec
+            // allows 'none' | 'high'), hy4-flash gets 'low'.
+            reasoning_effort: reasoningEffortFor(model),
           },
           opts.apiKey,
           controller.signal,
@@ -446,7 +456,7 @@ export async function hy4ChatCompletion(
 
 /**
  * Convenience: system + user prompt → content string.
- * Default model is hy4-flash, 120s timeout, 1 retry.
+ * Default model is hy4, 120s timeout, 1 retry.
  */
 export async function callHy4LLM(
   systemPrompt: string,

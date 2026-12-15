@@ -9,7 +9,7 @@
  *
  * The HTTP part of callLLM delegates to hy4ChatCompletion() in
  * hy4-client.ts so the pipeline keeps this repo's transport behaviors:
- * - MODEL_MAX_TOKENS_CAP (64K/call for hy4-flash) — stage-based values
+ * - MODEL_MAX_TOKENS_CAP (64K/call for hy4) — stage-based values
  *   (up to 8192) fit in a single call; the auto-continue loop stays as a
  *   safety net for truncated generations.
  * - reasoning_content fallback when content is empty.
@@ -80,7 +80,7 @@ export function estimateTokens(text: string): number {
  * For cross-language translation and refinement, output ≈ input × 1.5.
  * For validation, output is small JSON (~1024 is enough).
  *
- * Minimum 2048, maximum 8192. These values fit within hy4-flash's 64K-token
+ * Minimum 2048, maximum 8192. These values fit within hy4's 64K-token
  * per-call output limit, so each stage runs in a single call (the transport's
  * auto-continue loop remains as a safety net).
  */

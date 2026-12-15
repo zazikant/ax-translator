@@ -61,7 +61,7 @@ export async function runFastTranslationStream(
 
   // AX DSPy: stage-specific temperature (0.3) and dynamic max_tokens
   // (calculateMaxTokens from llm-client, ported from atomic-graph-opencode).
-  // These values fit within hy4-flash's 64K-token per-call output limit;
+  // These values fit within hy4's 64K-token per-call output limit;
   // the auto-continue loop in hy4ChatCompletion stays as a safety net.
   const isSameLanguage = isSameLanguageMode(input);
   const maxTokens = calculateMaxTokens(input.text, 'translate', isSameLanguage);

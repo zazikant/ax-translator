@@ -76,7 +76,7 @@ export interface RefineOutput {
 // ─── Hy4 API Client (OpenCode Go gateway) ────────────────────────────────────
 
 const OPENCODE_BASE_URL = 'https://opencode.ai/zen/go/v1';
-const DEFAULT_MODEL = 'hy4-flash';
+const DEFAULT_MODEL = 'hy4';
 
 // The OpenCode Go gateway requires an x-opencode-session routing header.
 const OPENCODE_SESSION_ID =

@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Ax Translator — DSPy-like Translation Pipeline",
-  description: "Translate text to clean, understandable language using a DSPy-inspired pipeline powered by Tencent Hy4 Flash via the OpenCode gateway with Temporal orchestration.",
+  description: "Translate text to clean, understandable language using a DSPy-inspired pipeline powered by Tencent Hy4 via the OpenCode gateway with Temporal orchestration.",
   keywords: ["Ax Translator", "DSPy", "translation", "Hy4", "Hunyuan", "LLM", "Temporal", "TypeScript"],
   authors: [{ name: "Ax Translator" }],
   icons: {

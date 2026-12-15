@@ -99,7 +99,7 @@ export async function translateWorkflow(input: TranslateWorkflowInput): Promise<
   let translatedText = '';
   let qualityScore = 0;
   let issues: string[] = [];
-  let model = input.model || 'openai/gpt-oss-20b';
+  let model = input.model || 'hy4-flash';
 
   // ─── Stage 1: Translate ─────────────────────────────────────────────────
 

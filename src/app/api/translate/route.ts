@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-// Edge runtime — Vercel's Node serverless path hangs on openai/gpt-oss-20b
-// (confirmed via /api/debug). Edge uses a different egress that works.
-// See /api/debug?mode=chat-oss-big for the smoking gun.
+// Edge runtime — Vercel's Node serverless path hung on the previous
+// openai/gpt-oss-20b transport (confirmed via /api/debug). Edge uses a
+// different egress that works.
 export const maxDuration = 30;
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -14,10 +14,10 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { text, sourceLanguage, targetLanguage, model, fast } = body;
 
-    // NVIDIA API key is no longer accepted from the client. It must be
-    // configured server-side via the NVIDIA_API_KEY environment variable
-    // (e.g. in Vercel Project Settings → Environment Variables).
-    const resolvedApiKey = process.env.NVIDIA_API_KEY;
+    // The OpenCode API key (for Hy4) is no longer accepted from the client.
+    // It must be configured server-side via the OPENCODE_API_KEY environment
+    // variable (e.g. in Vercel Project Settings → Environment Variables).
+    const resolvedApiKey = process.env.OPENCODE_API_KEY;
 
     if (!text || !targetLanguage) {
       return NextResponse.json(
@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           error:
-            'Server is missing NVIDIA_API_KEY environment variable. Configure it in Vercel Project Settings → Environment Variables (or your local .env file).',
+            'Server is missing OPENCODE_API_KEY environment variable. Configure it in Vercel Project Settings → Environment Variables (or your local .env file).',
         },
         { status: 500 }
       );

@@ -2,7 +2,8 @@
  * Ax Translator — Temporal Activities
  *
  * Activities are the "doing" layer. They perform side-effects like calling
- * the NVIDIA LLM API, validating translations, and refining them.
+ * the Hy4 LLM API (Tencent Hunyuan via the OpenCode Go gateway), validating
+ * translations, and refining them.
  *
  * DSPy/Ax design principles:
  * - Each activity is a discrete, testable step in the pipeline
@@ -72,12 +73,18 @@ export interface RefineOutput {
   improvements: string[];
 }
 
-// ─── NVIDIA API Client ───────────────────────────────────────────────────────
+// ─── Hy4 API Client (OpenCode Go gateway) ────────────────────────────────────
 
-const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1';
-const DEFAULT_MODEL = 'openai/gpt-oss-20b';
+const OPENCODE_BASE_URL = 'https://opencode.ai/zen/go/v1';
+const DEFAULT_MODEL = 'hy4-flash';
 
-async function callNvidiaLLM(
+// The OpenCode Go gateway requires an x-opencode-session routing header.
+const OPENCODE_SESSION_ID =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? `hy4-temporal-${crypto.randomUUID()}`
+    : `hy4-temporal-${Date.now()}`;
+
+async function callHy4LLM(
   systemPrompt: string,
   userContent: string,
   apiKey: string,
@@ -90,12 +97,13 @@ async function callNvidiaLLM(
   const timeout = setTimeout(() => controller.abort(), 120_000); // 2 min timeout
 
   try {
-    console.log(`[NVIDIA API] Calling model: ${modelName}`);
-    const response = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
+    console.log(`[Hy4] Calling model: ${modelName}`);
+    const response = await fetch(`${OPENCODE_BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Authorization': `Bearer ${apiKey}`,
+        'x-opencode-session': OPENCODE_SESSION_ID,
       },
       body: JSON.stringify({
         model: modelName,
@@ -114,20 +122,20 @@ async function callNvidiaLLM(
 
     if (!response.ok) {
       const errText = await response.text();
-      throw new Error(`NVIDIA API error (${response.status}): ${errText}`);
+      throw new Error(`Hy4 API error via OpenCode gateway (${response.status}): ${errText}`);
     }
 
     const data = await response.json();
     const content = data.choices?.[0]?.message?.content ?? '';
     if (!content) {
-      throw new Error('NVIDIA API returned empty response');
+      throw new Error('Hy4 API returned empty response');
     }
-    console.log(`[NVIDIA API] Response received (${content.length} chars)`);
+    console.log(`[Hy4] Response received (${content.length} chars)`);
     return content;
   } catch (err: any) {
     clearTimeout(timeout);
     if (err.name === 'AbortError') {
-      throw new Error('NVIDIA API request timed out after 120s');
+      throw new Error('Hy4 API request timed out after 120s');
     }
     throw err;
   }
@@ -149,8 +157,8 @@ Rules:
 - If the text contains technical terms, use the standard terminology in the target language
 - Output ONLY the translated text, nothing else.`;
 
-  safeHeartbeat('Calling NVIDIA LLM for translation');
-  const result = await callNvidiaLLM(systemPrompt, input.text, input.apiKey, input.model, 2048, 0.3);
+  safeHeartbeat('Calling Hy4 LLM for translation');
+  const result = await callHy4LLM(systemPrompt, input.text, input.apiKey, input.model, 2048, 0.3);
 
   // Strip any markdown code blocks or quotes the LLM might add
   const cleaned = result
@@ -199,8 +207,8 @@ Translation (${input.targetLanguage}):
 ${input.translatedText}
 """`;
 
-  safeHeartbeat('Calling NVIDIA LLM for validation');
-  const result = await callNvidiaLLM(systemPrompt, userContent, input.apiKey, input.model, 1024, 0.1);
+  safeHeartbeat('Calling Hy4 LLM for validation');
+  const result = await callHy4LLM(systemPrompt, userContent, input.apiKey, input.model, 1024, 0.1);
 
   try {
     // Try to parse JSON from the response
@@ -244,8 +252,8 @@ ${input.translatedText}
 Issues found with the current translation:
 ${issuesList}`;
 
-  safeHeartbeat('Calling NVIDIA LLM for refinement');
-  const result = await callNvidiaLLM(systemPrompt, userContent, input.apiKey, input.model, 2048, 0.2);
+  safeHeartbeat('Calling Hy4 LLM for refinement');
+  const result = await callHy4LLM(systemPrompt, userContent, input.apiKey, input.model, 2048, 0.2);
 
   const cleaned = result
     .replace(/^```[\w]*\n?/m, '')

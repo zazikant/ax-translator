@@ -4,7 +4,7 @@ Test with example to solve a complex thinking
 
 ## AX DSPy Pipeline
 
-The translation pipeline is derived from the [atomic-graph-opencode](https://github.com/zazikant/atomic-graph-opencode) AX DSPy reference implementation, while serving this repo's output contract (`translatedText` + `qualityScore` 0-100) and its NVIDIA transport + SSE streaming architecture.
+The translation pipeline is derived from the [atomic-graph-opencode](https://github.com/zazikant/atomic-graph-opencode) AX DSPy reference implementation, while serving this repo's output contract (`translatedText` + `qualityScore` 0-100) and its Hy4 transport + SSE streaming architecture.
 
 The JSON-validate stage (and the validate → refine → revalidate loop) was **removed on purpose**: the JSON self-critique step could silently retry/loop on JSON parsing, adding long invisible waits before any output appeared. Translation now runs a single pass and streams directly:
 
@@ -21,7 +21,7 @@ Kept patterns:
 - **buildTranslatePrompts()** — single source of truth for translate-stage prompts, shared word-to-word by the non-streaming pipeline AND the streaming fast path (`/api/translate-stream`)
 - **Echo detection** — >80% input overlap detection with forceful retry prompt (cross-language mode), applied in both the non-streaming pipeline and the streaming fast path
 - **Stage-specific temperature** — translate=0.3
-- **Stage-based calculateMaxTokens** — translate 2048-32768 (same-language transformation keeps the 4× multiplier; values above gpt-oss-20b's 4096-token per-call cap are handled by nvidia-client's auto-continue loop)
+- **Stage-based calculateMaxTokens** — translate 2048-32768 (same-language transformation keeps the 4× multiplier; hy4-flash accepts up to 64K output tokens per call, so stage values fit in a single call — the auto-continue loop stays as a safety net)
 - **No JSON-validate stage** — no JSON parsing, no silent retry/loop; failures surface immediately
 
 ## Write a telegraphic speech based on the idea::
@@ -87,7 +87,7 @@ Man: starving. Enters restaurant. Waiter: menu. Man: eyes menu, brain: “food?�
 
 # Ax Translator — DSPy-like Translation Pipeline
 
-Translate text into clean, understandable language using a DSPy-inspired pipeline powered by NVIDIA GPT-OSS 20B.
+Translate text into clean, understandable language using a DSPy-inspired pipeline powered by Tencent Hy4 Flash.
 
 ## Features
 
@@ -95,13 +95,13 @@ Translate text into clean, understandable language using a DSPy-inspired pipelin
 - **Echo Guard**: If the model echoes the input instead of translating, one forceful retry with the anti-echo prompt
 - **26 Languages**: Including Hindi, Spanish, French, Japanese, Chinese, Arabic, and more
 - **Default Source: English**: The "From" dropdown defaults to English (Auto Detect is hidden from the UI)
-- **Server-Side API Key**: NVIDIA API key is read from the `NVIDIA_API_KEY` environment variable on Vercel — never sent from the browser
+- **Server-Side API Key**: OpenCode API key is read from the `OPENCODE_API_KEY` environment variable on Vercel — never sent from the browser
 
 ## Tech Stack
 
 - **Frontend**: Next.js 16, React 19, shadcn/ui, Tailwind CSS
 - **Backend**: Next.js API Routes with embedded pipeline
-- **LLM**: NVIDIA GPT-OSS 20B (`openai/gpt-oss-20b`) via `integrate.api.nvidia.com`
+- **LLM**: Tencent Hy4 Flash (`hy4-flash`) via the OpenCode Go gateway (`opencode.ai/zen/go/v1`)
 
 ## Getting Started
 
@@ -109,7 +109,7 @@ Translate text into clean, understandable language using a DSPy-inspired pipelin
 
 - Node.js 18+
 - npm or bun
-- NVIDIA API key from [build.nvidia.com](https://build.nvidia.com/)
+- OpenCode API key (Go plan) from [opencode.ai/console/go](https://opencode.ai/console/go)
 
 ### Installation
 
@@ -122,32 +122,32 @@ npm run dev
 
 ### Environment Variables
 
-The NVIDIA API key **must** be set as a server-side environment variable (it is no longer collected from the browser UI).
+The OpenCode API key **must** be set as a server-side environment variable (it is no longer collected from the browser UI).
 
-Get an API key from [build.nvidia.com](https://build.nvidia.com/), then configure it in Vercel:
+Get an API key from [opencode.ai/console/go](https://opencode.ai/console/go), then configure it in Vercel:
 
 - Vercel Dashboard → your project → **Settings → Environment Variables**
-- Key: `NVIDIA_API_KEY`
-- Value: `nvapi-xxxxx`
+- Key: `OPENCODE_API_KEY`
+- Value: `oc_sk_xxxxx`
 - Select the environments (Production / Preview / Development)
 
 For local development, create a `.env` file (already in `.gitignore`):
 
 ```bash
-NVIDIA_API_KEY=nvapi-xxxxx
+OPENCODE_API_KEY=oc_sk_xxxxx
 ```
 
 ### Deploy to Vercel
 
 1. Push to GitHub
 2. Import repo in [vercel.com](https://vercel.com)
-3. Add the `NVIDIA_API_KEY` environment variable in Project Settings (see below)
+3. Add the `OPENCODE_API_KEY` environment variable in Project Settings (see below)
 4. Deploy!
 
 ## How the Pipeline Works
 
 ### Single Pass: Translate
-NVIDIA GPT-OSS 20B translates your text with a carefully compiled system prompt that preserves meaning and tone, and the output streams token-by-token to the browser. The model has a 4096-token output limit per call, but the auto-continue loop in the NVIDIA client transparently chains multiple calls to produce longer outputs — the user sees continuous token streaming with no visible boundary between calls.
+Tencent Hy4 Flash (`hy4-flash`, 1M-token context) translates your text with a carefully compiled system prompt that preserves meaning and tone, and the output streams token-by-token to the browser. The model accepts up to 64K output tokens per call, and an auto-continue loop in the Hy4 client transparently chains continuation calls if an output is ever truncated — the user sees continuous token streaming with no visible boundary between calls.
 
 There is no validate/refine stage: a JSON-validate step that could silently retry/loop was removed so translation always streams directly. If the model echoes the input instead of translating (cross-language mode), one forceful retry with the anti-echo prompt is attempted.
 
@@ -161,7 +161,7 @@ src/
 │   └── api/translate/
 │       └── route.ts          # API route (calls pipeline)
 ├── lib/
-│   ├── nvidia-client.ts      # NVIDIA API client
+│   ├── hy4-client.ts         # Hy4 API client (OpenCode Go gateway)
 │   └── translation-pipeline.ts  # DSPy-like pipeline
 └── components/ui/            # shadcn/ui components
 ```

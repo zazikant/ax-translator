@@ -1,71 +1,84 @@
 /**
- * NVIDIA API Client — streaming edition with controlled, logged calls.
+ * Hy4 API Client (Tencent Hunyuan via OpenCode Go) — streaming edition with
+ * controlled, logged calls.
  *
- * Each call to callNvidiaLLM:
- *   - Streams the response (chunk-by-chunk) from openai/gpt-oss-20b
+ * Each call to callHy4LLM:
+ *   - Streams the response (chunk-by-chunk) from hy4-flash
  *   - Has a hard per-call timeout (DEFAULT_CALL_TIMEOUT_MS)
  *   - Retries once with backoff on transient failures (429 / 5xx / network resets)
- *   - Auto-continues when finish_reason === 'length' (gpt-oss-20b has a 4096-token
- *     output limit per call — the continuation loop chains multiple 4096-token
- *     calls to produce longer outputs transparently)
+ *   - Auto-continues when finish_reason === 'length' (kept as a safety net —
+ *     hy4-flash accepts up to 64K output tokens per call, so the loop rarely
+ *     triggers; it chains continuation calls if a response is ever truncated)
  *   - Emits structured log lines so the pipeline can show progress:
- *       [nvidia] start  model=openai/gpt-oss-20b max_tokens=4096 temp=0.3
- *       [nvidia] ttfb=523ms first_content="..."
- *       [nvidia] done   elapsed=1234ms content_chars=987 reasoning_chars=4321
- *       [nvidia] retry  attempt=2 reason="AbortError"
+ *       [hy4] start  model=hy4-flash max_tokens=8192 temp=0.3
+ *       [hy4] ttfb=523ms first_content="..."
+ *       [hy4] done   elapsed=1234ms content_chars=987 reasoning_chars=4321
+ *       [hy4] retry  attempt=2 reason="AbortError"
  *
- * Base URL: https://integrate.api.nvidia.com/v1
- * Default model: openai/gpt-oss-20b
+ * Base URL: https://opencode.ai/zen/go/v1 (OpenCode Go gateway,
+ * OpenAI Chat Completions compatible)
+ * Default model: hy4-flash
  *
- * Retry policy (ported from tradingview-notes-app-nvidia/src/lib/brain/nvidia.ts):
+ * Gateway requirements:
+ *   - Authorization: Bearer <OPENCODE_API_KEY>  (key from opencode.ai/console/go)
+ *   - x-opencode-session header — the Go gateway refuses requests without it
+ *     (MissingSessionID). A stable per-process session id is sent for routing.
+ *
+ * Retry policy (unchanged from the previous NVIDIA transport):
  *   - Retryable HTTP statuses: 429, 500, 502, 503, 504
  *   - Retryable error codes: ECONNRESET, ETIMEDOUT, UND_ERR_CONNECT_TIMEOUT
  *   - Retryable error class names: APIConnectionError, APITimeoutError, ConnectionError
  *   - Non-retryable errors (4xx other than 429) surface immediately
  */
 
-const NVIDIA_BASE_URL = 'https://integrate.api.nvidia.com/v1';
+const HY4_BASE_URL = 'https://opencode.ai/zen/go/v1';
 
-// Default model: openai/gpt-oss-20b (NVIDIA-hosted GPT-OSS, 20B params).
-// Fast (~2-4s TTFB), clean content output, minimal reasoning overhead.
-// Has a 4096-token output limit per call — the auto-continue loop in
-// nvidiaChatCompletion handles longer outputs by chaining multiple calls.
-const DEFAULT_MODEL = 'openai/gpt-oss-20b';
+// Stable per-process session id for the OpenCode Go gateway's routing header.
+// Edge/serverless runtimes get a fresh id per isolate — acceptable; the
+// header just needs to be present, not globally unique per user.
+const OPENCODE_SESSION_ID =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? `hy4-${crypto.randomUUID()}`
+    : `hy4-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-// gpt-oss-20b has a hard 4096-token output limit per call. We cap max_tokens
-// at this value regardless of what the caller requests — sending higher
-// values would either be silently clamped by the API or cause a 400 error.
-// The auto-continue loop (maxContinuations=3) chains up to 4 calls,
-// giving an effective output capacity of ~16K tokens (~12K chars).
-const MODEL_MAX_TOKENS_CAP = 4096;
+// Default model: hy4-flash (Tencent Hunyuan Hy4 Flash, 1M context).
+// Fast, clean content output via the reasoning_content channel, strong
+// multilingual quality — well suited to the translation pipeline.
+// Up to 64K output tokens per call; the auto-continue loop in
+// hy4ChatCompletion remains as a safety net for truncated responses.
+const DEFAULT_MODEL = 'hy4-flash';
+
+// hy4-flash accepts up to 64K output tokens per call. We still cap max_tokens
+// at the model's documented limit as a guard — the caller doesn't need to
+// know the model's limit. The auto-continue loop (maxContinuations=3) would
+// chain further calls if a response were ever truncated mid-generation.
+const MODEL_MAX_TOKENS_CAP = 65_536;
 
 // Per-call timeout: 120s. Matches google-ads-subagent-vercel/lib/models.ts.
-// gpt-oss-20b on Vercel Edge can take 8-15s TTFB for larger outputs
-// (longer translations, especially with high max_tokens), and the 18s
-// budget was tight. 120s is the client-side ceiling; on Hobby Vercel
-// kills the function at 30s first, so the effective budget stays 30s.
-// On Pro (300s Edge cap) this gives the model comfortable room.
+// hy4-flash TTFB on the OpenCode gateway is typically 2-6s; 120s is the
+// client-side ceiling. On Hobby Vercel the function is killed at 30s first,
+// so the effective budget stays 30s. On Pro (300s Edge cap) this gives the
+// model comfortable room.
 //
 // 1 retry with 500ms backoff. Pipeline-level retry (in page.tsx for
 // chunked mode) handles additional attempts.
 export const DEFAULT_CALL_TIMEOUT_MS = 120_000;
 export const DEFAULT_MAX_RETRIES = 1;
 
-// Nemotron-3 models expose a reasoning channel. 'low' keeps the model fast
-// while still surfacing a short chain-of-thought in `reasoning_content` for
-// debugging. We never stream reasoning to the user — only finished `content`.
-// gpt-oss-20b ignores this parameter (NVIDIA's API silently drops unknown
-// params for non-Nemotron models) — no harm sending it.
+// Hy4 exposes a reasoning channel (reasoning_content). 'low' keeps the model
+// fast while still surfacing a short chain-of-thought in `reasoning_content`
+// for debugging. We never stream reasoning to the user — only finished
+// `content`.
 const DEFAULT_REASONING_EFFORT = 'low' as const;
 
-export interface NvidiaChatMessage {
+export interface Hy4ChatMessage {
   role: 'system' | 'user' | 'assistant';
   content: string;
 }
 
-export interface NvidiaCallOptions {
+export interface Hy4CallOptions {
   model?: string;
-  messages: NvidiaChatMessage[];
+  messages: Hy4ChatMessage[];
   temperature?: number;
   maxTokens?: number;
   apiKey: string;
@@ -82,13 +95,13 @@ export interface NvidiaCallOptions {
    * Each round re-calls the model with the partial output appended as an
    * assistant message, asking it to continue. Default 3.
    *
-   * Set to 0 to disable continuation (older behavior — output truncates
-   * at max_tokens with no auto-resume).
+   * Set to 0 to disable continuation (output truncates at max_tokens with
+   * no auto-resume).
    */
   maxContinuations?: number;
 }
 
-export interface NvidiaCallResult {
+export interface Hy4CallResult {
   content: string;
   reasoning: string;
   model: string;
@@ -102,8 +115,8 @@ export interface NvidiaCallResult {
 
 /**
  * Determines if an error is retryable (timeout, rate limit, or server error).
- * Ported verbatim from tradingview-notes-app-nvidia/src/lib/brain/nvidia.ts
- * so Nemotron-3 calls recover from the same transient failure modes.
+ * Unchanged from the previous NVIDIA transport so Hy4 calls recover from the
+ * same transient failure modes.
  */
 export function isRetryableError(err: any): boolean {
   const status = err?.status || err?.statusCode || 0;
@@ -116,8 +129,8 @@ export function isRetryableError(err: any): boolean {
   return false;
 }
 
-function log(opts: NvidiaCallOptions, msg: string) {
-  const line = `[nvidia] ${msg}`;
+function log(opts: Hy4CallOptions, msg: string) {
+  const line = `[hy4] ${msg}`;
   console.log(line);
   opts.onLog?.(line);
 }
@@ -150,11 +163,13 @@ async function streamOnce(
   onChunk?: (text: string) => void,
 ): Promise<StreamOnceResult> {
   const callStart = Date.now();
-  const response = await fetch(`${NVIDIA_BASE_URL}/chat/completions`, {
+  const response = await fetch(`${HY4_BASE_URL}/chat/completions`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
+      // Required by the OpenCode Go gateway (MissingSessionID otherwise).
+      'x-opencode-session': OPENCODE_SESSION_ID,
       Accept: 'text/event-stream',
     },
     body: JSON.stringify({ ...body, stream: true }),
@@ -164,13 +179,13 @@ async function streamOnce(
   if (!response.ok) {
     const errText = await response.text();
     const err: any = new Error(
-      `NVIDIA API error (${response.status}): ${errText.slice(0, 300)}`,
+      `Hy4 API error via OpenCode gateway (${response.status}): ${errText.slice(0, 300)}`,
     );
     err.status = response.status;
     throw err;
   }
   if (!response.body) {
-    throw new Error('NVIDIA API returned no response body');
+    throw new Error('Hy4 API returned no response body');
   }
 
   const reader = response.body.getReader();
@@ -194,7 +209,7 @@ async function streamOnce(
       if (!line || !line.startsWith('data:')) continue;
       const data = line.slice(5).trim();
       if (data === '[DONE]') {
-        // Nemotron-3 occasionally spends its entire token budget on
+        // Hy4 may occasionally spend its entire token budget on
         // reasoning_content when max_tokens is too small. Fall back to
         // reasoning so the user still sees a result instead of an empty
         // string. The real fix is a large enough max_tokens (handled by
@@ -221,9 +236,9 @@ async function streamOnce(
             reasoning += delta.reasoning_content;
           }
         }
-        // Capture finish_reason as soon as it appears. NVIDIA's SSE stream
-        // emits it on the final chunk BEFORE [DONE]. We need it to decide
-        // whether to auto-continue (see nvidiaChatCompletion below).
+        // Capture finish_reason as soon as it appears. The SSE stream emits
+        // it on the final chunk BEFORE [DONE]. We need it to decide whether
+        // to auto-continue (see hy4ChatCompletion below).
         if (choice && typeof choice.finish_reason === 'string' && choice.finish_reason) {
           finishReason = choice.finish_reason;
         }
@@ -269,18 +284,18 @@ async function streamOnce(
 const CONTINUE_USER_PROMPT =
   'Continue your previous response from exactly where you left off. Do not repeat any text you have already produced. Do not add any preamble, acknowledgements, or summary — output only the continuation.';
 
-export async function nvidiaChatCompletion(
-  opts: NvidiaCallOptions,
-): Promise<NvidiaCallResult> {
+export async function hy4ChatCompletion(
+  opts: Hy4CallOptions,
+): Promise<Hy4CallResult> {
   const model = opts.model || DEFAULT_MODEL;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
   const maxRetries = opts.maxRetries ?? DEFAULT_MAX_RETRIES;
   const maxContinuations = opts.maxContinuations ?? 3;
-  // Cap max_tokens at the model's hard limit (4096 for gpt-oss-20b).
-  // The caller may request more (e.g. calculateMaxTokens returns up to
-  // 32768), but the API will reject or silently clamp values above the
-  // model's limit. We cap here so the caller doesn't need to know the
-  // model's limit — the auto-continue loop handles long outputs instead.
+  // Cap max_tokens at the model's documented limit (64K for hy4-flash).
+  // The caller may request more, but the API would reject or silently clamp
+  // values above the model's limit. We cap here so the caller doesn't need
+  // to know the model's limit — the auto-continue loop handles any long
+  // outputs instead.
   const requestedMaxTokens = opts.maxTokens ?? 2048;
   const effectiveMaxTokens = Math.min(requestedMaxTokens, MODEL_MAX_TOKENS_CAP);
   const callStart = Date.now();
@@ -317,9 +332,9 @@ export async function nvidiaChatCompletion(
             messages,
             max_tokens: effectiveMaxTokens,
             temperature: opts.temperature ?? 0.7,
-            // Nemotron-3 models accept reasoning_effort. 'low' keeps TTFB
-            // fast (~4s) while still producing a small reasoning trail we
-            // can inspect for debugging. gpt-oss-20b ignores this param.
+            // Hy4 accepts reasoning_effort. 'low' keeps TTFB fast while
+            // still producing a small reasoning trail we can inspect for
+            // debugging.
             reasoning_effort: DEFAULT_REASONING_EFFORT,
           },
           opts.apiKey,
@@ -358,7 +373,7 @@ export async function nvidiaChatCompletion(
       const elapsed = Date.now() - callStart;
       const finalErr = lastErr ?? new Error('unknown error');
       throw new Error(
-        `NVIDIA call failed after ${maxRetries} attempts in round ${round} (${elapsed}ms): ${finalErr.name}: ${finalErr.message}`,
+        `Hy4 call failed after ${maxRetries} attempts in round ${round} (${elapsed}ms): ${finalErr.name}: ${finalErr.message}`,
       );
     }
 
@@ -431,9 +446,9 @@ export async function nvidiaChatCompletion(
 
 /**
  * Convenience: system + user prompt → content string.
- * Default model is openai/gpt-oss-20b, 120s timeout, 1 retry.
+ * Default model is hy4-flash, 120s timeout, 1 retry.
  */
-export async function callNvidiaLLM(
+export async function callHy4LLM(
   systemPrompt: string,
   userContent: string,
   apiKey: string,
@@ -443,7 +458,7 @@ export async function callNvidiaLLM(
   onLog?: (line: string) => void,
   onChunk?: (text: string) => void,
 ): Promise<string> {
-  const result = await nvidiaChatCompletion({
+  const result = await hy4ChatCompletion({
     model,
     messages: [
       { role: 'system', content: systemPrompt },
@@ -458,4 +473,4 @@ export async function callNvidiaLLM(
   return result.content;
 }
 
-export { DEFAULT_MODEL, NVIDIA_BASE_URL };
+export { DEFAULT_MODEL, HY4_BASE_URL };

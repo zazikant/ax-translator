@@ -1,5 +1,5 @@
 /**
- * AX DSPy LLM helpers + retry-aware call layer for the NVIDIA transport.
+ * AX DSPy LLM helpers + retry-aware call layer for the Hy4 transport.
  *
  * The pipeline-level helpers below are ported word-to-word from
  * atomic-graph-opencode (the "Bible" AX DSPy reference implementation):
@@ -7,12 +7,11 @@
  * - getStageTemperature (translate=0.3, validate=0.1, refine=0.2)
  * - parseLLMJson + recoverTruncatedJSON (robust JSON parsing chain)
  *
- * The HTTP part of callLLM delegates to nvidiaChatCompletion() in
- * nvidia-client.ts so the pipeline keeps this repo's transport behaviors:
- * - MODEL_MAX_TOKENS_CAP (4096/call for gpt-oss-20b) with auto-continue
- *   chaining for longer outputs — so passing the Bible's stage-based
- *   max_tokens values (up to 8192) is safe: the client caps per call and
- *   transparently continues truncated generations.
+ * The HTTP part of callLLM delegates to hy4ChatCompletion() in
+ * hy4-client.ts so the pipeline keeps this repo's transport behaviors:
+ * - MODEL_MAX_TOKENS_CAP (64K/call for hy4-flash) — stage-based values
+ *   (up to 8192) fit in a single call; the auto-continue loop stays as a
+ *   safety net for truncated generations.
  * - reasoning_content fallback when content is empty.
  *
  * On top of that transport, callLLM adds the Bible's proxy-route retry
@@ -21,7 +20,7 @@
  * - Non-retryable errors fail fast with descriptive messages
  */
 
-import { nvidiaChatCompletion, isRetryableError, DEFAULT_MODEL as NVIDIA_DEFAULT_MODEL } from './nvidia-client';
+import { hy4ChatCompletion, isRetryableError, DEFAULT_MODEL as HY4_DEFAULT_MODEL } from './hy4-client';
 
 // ─── Retry Configuration (from atomic-graph-opencode's proxy route) ─────────
 
@@ -42,7 +41,7 @@ function describeStatus(status: number): string {
     case 400:
       return 'Bad Request — the prompt or parameters are invalid';
     case 401:
-      return 'Unauthorized — check your NVIDIA API key';
+      return 'Unauthorized — check your OpenCode API key';
     case 403:
       return 'Forbidden — your API key does not have access to this model';
     case 404:
@@ -50,13 +49,13 @@ function describeStatus(status: number): string {
     case 429:
       return 'Rate Limited — too many requests, retrying…';
     case 500:
-      return 'Server Error — NVIDIA experienced an internal error';
+      return 'Server Error — OpenCode experienced an internal error';
     case 502:
-      return 'Bad Gateway — NVIDIA\'s upstream is unreachable';
+      return 'Bad Gateway — OpenCode\'s upstream is unreachable';
     case 503:
-      return 'Service Unavailable — NVIDIA API is temporarily offline';
+      return 'Service Unavailable — OpenCode API is temporarily offline';
     case 504:
-      return 'Gateway Timeout — NVIDIA API took too long to respond';
+      return 'Gateway Timeout — OpenCode API took too long to respond';
     default:
       return `HTTP ${status}`;
   }
@@ -81,9 +80,9 @@ export function estimateTokens(text: string): number {
  * For cross-language translation and refinement, output ≈ input × 1.5.
  * For validation, output is small JSON (~1024 is enough).
  *
- * Minimum 2048, maximum 8192. Values above gpt-oss-20b's 4096-token
- * per-call output limit are handled by nvidia-client's auto-continue loop,
- * which chains multiple capped calls transparently.
+ * Minimum 2048, maximum 8192. These values fit within hy4-flash's 64K-token
+ * per-call output limit, so each stage runs in a single call (the transport's
+ * auto-continue loop remains as a safety net).
  */
 export function calculateMaxTokens(
   inputText: string,
@@ -114,7 +113,7 @@ export function getStageTemperature(stage: 'translate' | 'validate' | 'refine'):
   }
 }
 
-// ─── Core LLM Call (with AX DSPy retry loop over the NVIDIA transport) ──────
+// ─── Core LLM Call (with AX DSPy retry loop over the Hy4 transport) ─────────
 
 /**
  * Convenience: Call with system prompt + user content + API key.
@@ -123,7 +122,7 @@ export function getStageTemperature(stage: 'translate' | 'validate' | 'refine'):
  * Retry loop ported word-to-word from atomic-graph-opencode's proxy route:
  * - Up to MAX_RETRIES attempts on 429/5xx with RETRY_DELAY_MS delay
  * - Non-retryable errors fail fast with a descriptive message
- * (Retriability is classified by nvidia-client's isRetryableError, which
+ * (Retriability is classified by hy4-client's isRetryableError, which
  * covers 429/5xx statuses plus transient network errors — the same set the
  * Bible's proxy route retries on.)
  */
@@ -146,7 +145,7 @@ export async function callLLM(
 
   for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
     try {
-      const result = await nvidiaChatCompletion({
+      const result = await hy4ChatCompletion({
         model,
         messages,
         maxTokens,
@@ -163,7 +162,7 @@ export async function callLLM(
       lastStatus = e?.status || 0;
 
       // Retryable = 429/5xx statuses (Bible proxy-route set) plus transient
-      // network errors (nvidia-client's classification).
+      // network errors (hy4-client's classification).
       const retryable = RETRYABLE_STATUS_CODES.has(lastStatus) || isRetryableError(e);
 
       // Non-retryable errors surface immediately so the UI shows a real
@@ -193,12 +192,12 @@ export async function callLLM(
   // User-friendly message ported word-to-word from atomic-graph-opencode's client.
   if (lastStatus === 429) {
     throw new Error(
-      'NVIDIA API rate limit reached — all 3 retry attempts failed after 15-second delays. Please wait a moment and try again.'
+      'OpenCode API rate limit reached — all 3 retry attempts failed after 15-second delays. Please wait a moment and try again.'
     );
   }
   if (lastStatus >= 500) {
     throw new Error(
-      `NVIDIA server error (${lastStatus}): ${lastError?.message}. This is usually temporary — try again in a moment.`
+      `OpenCode server error (${lastStatus}): ${lastError?.message}. This is usually temporary — try again in a moment.`
     );
   }
   throw new Error(
@@ -636,4 +635,4 @@ function recoverArrayElements(text: string, arrayStartIndex: number): unknown[] 
   return elements;
 }
 
-export { NVIDIA_DEFAULT_MODEL as DEFAULT_MODEL };
+export { HY4_DEFAULT_MODEL as DEFAULT_MODEL };

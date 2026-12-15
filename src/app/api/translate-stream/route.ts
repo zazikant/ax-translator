@@ -9,7 +9,7 @@ import { runFastTranslationStream, runTranslationPipelineStream, PipelineEvent }
  *
  * Response: text/event-stream
  *   data: {"type":"stage-start","stage":"translate","ts":1234567890}
- *   data: {"type":"log","line":"[nvidia] start  model=openai/gpt-oss-20b ...","ts":...}
+ *   data: {"type":"log","line":"[hy4] start  model=hy4-flash ...","ts":...}
  *   data: {"type":"chunk","text":"न","ts":...}
  *   data: {"type":"chunk","text":"म","ts":...}
  *   data: {"type":"stage-end","stage":"translate","elapsedMs":1234,"ok":true,...}
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json();
   const { text, sourceLanguage, targetLanguage, model, fast } = body;
 
-  const resolvedApiKey = process.env.NVIDIA_API_KEY;
+  const resolvedApiKey = process.env.OPENCODE_API_KEY;
 
   if (!text || !targetLanguage) {
     return new Response(JSON.stringify({ error: 'Missing required fields: text, targetLanguage' }), {
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
 
   if (!resolvedApiKey) {
     return new Response(
-      JSON.stringify({ error: 'Server missing NVIDIA_API_KEY env var.' }),
+      JSON.stringify({ error: 'Server missing OPENCODE_API_KEY env var.' }),
       { status: 500, headers: { 'Content-Type': 'application/json' } },
     );
   }

@@ -1,13 +1,20 @@
 import { NextResponse } from 'next/server';
 
 /**
- * Debug endpoint to verify NVIDIA connectivity from inside Vercel.
- * Hits the /models endpoint (cheap, no token cost) and reports timings.
+ * Debug endpoint to verify Hy4 (via OpenCode Go gateway) connectivity from
+ * inside Vercel. Hits the /models endpoint (cheap, no token cost) and reports timings.
  *
  * Usage: GET /api/debug
  */
 export const maxDuration = 30;
 export const dynamic = 'force-dynamic';
+
+// Session id required by the OpenCode Go gateway for chat completions
+// (requests without it fail with MissingSessionID). Stable per isolate.
+const OPENCODE_SESSION_ID =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? `debug-${crypto.randomUUID()}`
+    : `debug-${Date.now()}`;
 
 export async function GET(request: Request) {
   const t0 = Date.now();
@@ -24,14 +31,14 @@ export async function GET(request: Request) {
       totalMs: Date.now() - t0,
       region: process.env.VERCEL_REGION || 'unknown',
       vercelEnv: process.env.VERCEL_ENV || 'unknown',
-      hasKey: !!process.env.NVIDIA_API_KEY,
-      keyPrefix: process.env.NVIDIA_API_KEY
-        ? process.env.NVIDIA_API_KEY.slice(0, 10) + '...'
+      hasKey: !!process.env.OPENCODE_API_KEY,
+      keyPrefix: process.env.OPENCODE_API_KEY
+        ? process.env.OPENCODE_API_KEY.slice(0, 10) + '...'
         : '(none)',
     });
   }
 
-  // Smoke test: hit a non-NVIDIA external API to verify outbound HTTPS works.
+  // Smoke test: hit a non-provider external API to verify outbound HTTPS works.
   // Use /api/debug?mode=external to test general outbound connectivity.
   if (mode === 'external') {
     try {
@@ -54,22 +61,23 @@ export async function GET(request: Request) {
     }
   }
 
-  const apiKey = process.env.NVIDIA_API_KEY;
+  const apiKey = process.env.OPENCODE_API_KEY;
 
   // Test other candidate models for translation quality.
-  if (mode === 'chat-llama-70b') {
+  if (mode === 'chat-hy4') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'meta/llama-3.1-70b-instruct',
+          model: 'hy4',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 32,
           temperature: 0,
@@ -79,7 +87,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-llama-70b',
+        mode: 'chat-hy4',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -87,26 +95,27 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-llama-70b',
+        mode: 'chat-hy4',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  if (mode === 'chat-llama-33-70b') {
+  if (mode === 'chat-hy4-pong') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'meta/llama-3.3-70b-instruct',
+          model: 'hy4-flash',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 32,
           temperature: 0,
@@ -116,7 +125,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-llama-33-70b',
+        mode: 'chat-hy4-pong',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -124,26 +133,27 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-llama-33-70b',
+        mode: 'chat-hy4-pong',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  if (mode === 'chat-mistral') {
+  if (mode === 'chat-glm') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'mistralai/mistral-small-24b-instruct',
+          model: 'glm-5.3-flash',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 32,
           temperature: 0,
@@ -153,7 +163,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-mistral',
+        mode: 'chat-glm',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -161,29 +171,30 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-mistral',
+        mode: 'chat-glm',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  // Test with a different model (no reasoning_content, faster).
-  // If this works on Vercel but gpt-oss-120b doesn't, the issue is
-  // specific to gpt-oss-120b (rate-limit, reasoning path, etc).
-  if (mode === 'chat-llama') {
+  // Test a Hy4 variant (no reasoning_effort — model picks its default depth).
+  // If this works on Vercel but hy4-flash doesn't, the issue is
+  // specific to hy4-flash (rate-limit, reasoning path, etc).
+  if (mode === 'chat-hy4-tiny') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'meta/llama-3.1-8b-instruct',
+          model: 'hy4-flash',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 32,
           temperature: 0,
@@ -193,7 +204,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-llama',
+        mode: 'chat-hy4-tiny',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -201,27 +212,28 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-llama',
+        mode: 'chat-hy4-tiny',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  // Test gpt-oss-120b with larger max_tokens (so content is non-null).
-  if (mode === 'chat-oss-big') {
+  // Test hy4-flash with larger max_tokens (so content is non-null).
+  if (mode === 'chat-hy4-big') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'openai/gpt-oss-20b',
+          model: 'hy4-flash',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 1024,
           temperature: 0,
@@ -231,7 +243,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-oss-big',
+        mode: 'chat-hy4-big',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 400),
@@ -239,29 +251,30 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-oss-big',
+        mode: 'chat-hy4-big',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
     }
   }
 
-  // Test openai/gpt-oss-20b — the production default.
-  // Sends reasoning_effort:'low' (ignored by gpt-oss, harmless) and reads back
+  // Test hy4-flash — the production default.
+  // Sends reasoning_effort:'low' (keeps TTFB fast) and reads back
   // the full body so we can verify the model is responding correctly.
-  if (mode === 'chat-gpt-oss-20b') {
+  if (mode === 'chat-hy4-low-effort') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'openai/gpt-oss-20b',
+          model: 'hy4-flash',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 1024,
           temperature: 0,
@@ -272,7 +285,7 @@ export async function GET(request: Request) {
       const body = await r.text();
       return NextResponse.json({
         ok: r.ok,
-        mode: 'chat-gpt-oss-20b',
+        mode: 'chat-hy4-low-effort',
         status: r.status,
         ms: Date.now() - t0,
         bodyPreview: body.slice(0, 600),
@@ -280,7 +293,7 @@ export async function GET(request: Request) {
     } catch (e) {
       return NextResponse.json({
         ok: false,
-        mode: 'chat-gpt-oss-20b',
+        mode: 'chat-hy4-low-effort',
         error: `${(e as Error).name}: ${(e as Error).message}`,
         ms: Date.now() - t0,
       });
@@ -288,13 +301,13 @@ export async function GET(request: Request) {
   }
 
   // Test ONLY the cheap /v1/models GET. If this hangs, the issue is
-  // network-level (DNS / TCP / TLS) between Vercel and NVIDIA.
+  // network-level (DNS / TCP / TLS) between Vercel and the OpenCode gateway.
   if (mode === 'models') {
     if (!apiKey) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/models', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/models', {
         method: 'GET',
         headers: { Authorization: `Bearer ${apiKey}` },
       });
@@ -322,14 +335,15 @@ export async function GET(request: Request) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'openai/gpt-oss-20b',
+          model: 'hy4-flash',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 16,
           temperature: 0,
@@ -360,14 +374,15 @@ export async function GET(request: Request) {
       return NextResponse.json({ ok: false, error: 'no key' }, { status: 500 });
     }
     try {
-      const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      const r = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${apiKey}`,
+          'x-opencode-session': OPENCODE_SESSION_ID,
         },
         body: JSON.stringify({
-          model: 'openai/gpt-oss-20b',
+          model: 'hy4-flash',
           messages: [{ role: 'user', content: 'Reply with: pong' }],
           max_tokens: 16,
           temperature: 0,
@@ -418,8 +433,8 @@ export async function GET(request: Request) {
     return NextResponse.json(
       {
         ok: false,
-        error: 'NVIDIA_API_KEY env var is NOT set on this Vercel deployment.',
-        hint: 'Go to Vercel → Project Settings → Environment Variables → add NVIDIA_API_KEY=nvapi-...',
+        error: 'OPENCODE_API_KEY env var is NOT set on this Vercel deployment.',
+        hint: 'Go to Vercel → Project Settings → Environment Variables → add OPENCODE_API_KEY=oc_sk_...',
         elapsedMs: Date.now() - t0,
       },
       { status: 500 },
@@ -433,7 +448,7 @@ export async function GET(request: Request) {
   let modelsMs = 0;
   try {
     const mStart = Date.now();
-    const res = await fetch('https://integrate.api.nvidia.com/v1/models', {
+    const res = await fetch('https://opencode.ai/zen/go/v1/models', {
       method: 'GET',
       headers: { Authorization: `Bearer ${apiKey}` },
     });
@@ -446,8 +461,8 @@ export async function GET(request: Request) {
   }
 
   // 2) Tiny chat completion to verify the actual endpoint works (streaming).
-  //    Uses openai/gpt-oss-20b — the production default —
-  //    with reasoning_effort:'low' (harmless for gpt-oss, required for Nemotron).
+  //    Uses hy4-flash — the production default —
+  //    with reasoning_effort:'low' (keeps the reasoning trail short).
   //    This is the smallest possible real call that exercises the same code
   //    path the translate endpoints hit.
   let chatOk = false;
@@ -456,14 +471,14 @@ export async function GET(request: Request) {
   let chatMs = 0;
   try {
     const cStart = Date.now();
-    const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+    const res = await fetch('https://opencode.ai/zen/go/v1/chat/completions', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
       body: JSON.stringify({
-        model: 'openai/gpt-oss-20b',
+        model: 'hy4-flash',
         messages: [{ role: 'user', content: 'Reply with the single word: pong' }],
         max_tokens: 16,
         temperature: 0,
